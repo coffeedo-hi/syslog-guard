@@ -1,0 +1,14 @@
+# Runtime & secrets
+.env
+config.yaml
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+!internal/parser/testdata/*.log
+*.tmp
+
+# Compiled binary (distributed via GitHub Releases)
+syslog-guard.exe
+*.exe

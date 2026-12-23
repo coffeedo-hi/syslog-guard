@@ -1,0 +1,5 @@
+<134>Oct 15 10:20:30 ZyXEL-GS1900-24E Port 5 link up VLAN 10 MAC aa:bb:cc:dd:ee:01
+<132>Oct 15 10:21:00 DGS-1210-28 loopback detected on port 12 VLAN 20
+<133>Oct 15 10:22:00 Aruba-CX-6200 %LINK-3-UPDOWN: Interface 1/1/12 changed state to down
+<132>Oct 15 10:23:00 HPE-ProCurve-2530 PoE fault overload on port 8 30.5W
+<132>Oct 15 10:24:00 TP-Link-Omada-TL-SG3428 admin login failed username root from 192.168.1.55

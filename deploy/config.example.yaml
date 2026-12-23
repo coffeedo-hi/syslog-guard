@@ -1,0 +1,76 @@
+# SyslogGuard 設定檔範例
+# 請複製為 config.yaml 後依實際環境調整。
+# 注意：密碼、Webhook URL/Token 等敏感資訊請勿寫入此檔，請改用 .env 或系統環境變數。
+
+server:
+  # Web 管理介面監聽位址（建議維持本機 loopback 127.0.0.1:8080 以確保安全）
+  # 若改為 0.0.0.0:8080 對內網開放，強烈建議於 .env 設定 SYSLOG_ADMIN_PASSWORD_HASH 啟用登入驗證
+  listen_addr: "127.0.0.1:8080"
+  # HTTP 讀取逾時時間（秒）
+  read_timeout_sec: 15
+  # HTTP 寫入逾時時間（秒）
+  write_timeout_sec: 30
+  # 啟動時是否自動開啟預設瀏覽器進入管理介面
+  open_browser_on_start: true
+
+ingest:
+  # UDP Syslog 監聽位址（標準埠 514）
+  udp_addr: ":514"
+  # TCP Syslog 監聽位址（標準埠 514）
+  tcp_addr: ":514"
+  # 是否啟用 UDP 接收
+  enable_udp: true
+  # 是否啟用 TCP 接收
+  enable_tcp: true
+  # 是否啟用 TLS Syslog 加密接收（RFC 5425，預設關閉）
+  enable_tls: false
+  # TLS Syslog 監聽位址（標準埠 6514）
+  tls_addr: ":6514"
+  # TLS 憑證檔案路徑（enable_tls 為 true 時必填）
+  tls_cert_file: ""
+  # TLS 私鑰檔案路徑（enable_tls 為 true 時必填）
+  tls_key_file: ""
+  # 單筆封包最大位元組數（預設 64 KiB）
+  max_packet_bytes: 65536
+  # TCP 連線閒置逾時時間（秒）
+  tcp_idle_timeout_sec: 60
+  # 記憶體緩衝佇列容量（筆數）
+  queue_capacity: 16384
+  # 解析工作執行緒數量
+  workers: 4
+  # 批次寫入 SQLite 的筆數上限
+  batch_size: 500
+  # 批次寫入最長等待毫秒數
+  batch_flush_ms: 500
+
+storage:
+  # SQLite 熱資料資料庫檔案路徑
+  db_path: "./data/syslog-guard.db"
+  # 冷資料壓縮封存目錄路徑
+  archive_dir: "./data/archives"
+  # 熱資料保留天數（系統會自動限制於 7 至 30 天之間）
+  retention_days: 14
+  # 冷封存目錄最大容量上限（MB）
+  max_archive_mb: 2048
+  # ILM 封存與清理排程執行間隔（分鐘）
+  ilm_interval_minutes: 60
+
+alert:
+  # SMTP 郵件伺服器主機名稱或 IP（留空則停用 Email 通知）
+  smtp_host: ""
+  # SMTP 連接埠（常見：587 STARTTLS、465 TLS、25 明文）
+  smtp_port: 587
+  # SMTP 登入帳號
+  smtp_user: ""
+  # 寄件者 Email 位址
+  smtp_from: ""
+  # 收件者 Email 清單
+  smtp_to: []
+  # SMTP 連線與寄送逾時時間（秒）
+  smtp_timeout_sec: 10
+  # Webhook HTTP 請求逾時時間（秒）
+  webhook_timeout_sec: 10
+  # 預設 Webhook 範本（支援：generic、teams、slack、line）
+  default_webhook_template: "generic"
+  # 設備離線心跳檢查間隔（秒）
+  heartbeat_check_sec: 60

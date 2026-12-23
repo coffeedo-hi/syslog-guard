@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SyslogGuard 資安日誌監控中心</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">SyslogGuard 資安日誌監控中心</h1>
+          <p class="brand-subtitle">企業本地化設備日誌收容、白話翻譯與告警稽核平台</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="connection-indicator" class="conn-badge conn-idle">系統連線中</span>
+        <button id="btn-refresh" type="button" class="btn btn-secondary btn-sm">立即重新整理</button>
+        <button id="btn-logout" type="button" class="btn btn-secondary btn-sm hidden">登出</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 區網無密碼風險警告 -->
+    <div id="lan-warning-banner" class="alert-banner alert-banner-warning hidden" role="alert">
+      <strong>資安提醒：</strong>目前管理介面已對區域網路開放，但尚未設定管理員密碼（<code>SYSLOG_ADMIN_PASSWORD_HASH</code>）。建議立即設定密碼或改回僅監聽本機 <code>127.0.0.1</code>。
+    </div>
+
+    <!-- 系統狀態燈號橫幅 -->
+    <section id="status-banner" class="status-banner status-green" aria-live="polite">
+      <div class="status-light-wrap">
+        <span id="status-light" class="status-light light-green" aria-hidden="true"></span>
+        <div>
+          <div id="status-title" class="status-title">系統狀態：正常</div>
+          <div id="status-reason" class="status-reason">目前系統與所有設備運作正常</div>
+        </div>
+      </div>
+      <div class="status-meta">
+        <span id="kpi-queue" class="meta-pill">佇列：0 / 0</span>
+        <span id="kpi-dropped-pill" class="meta-pill meta-pill-danger hidden">遺失日誌：0</span>
+      </div>
+    </section>
+
+    <!-- 導覽頁籤 -->
+    <nav class="tabs" role="tablist" aria-label="主要功能頁籤">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">重點總覽</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="devices">設備監控</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="alerts">告警通知</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="archives">歸檔稽核</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="settings">系統設定</button>
+    </nav>
+
+    <!-- 頁籤 1：重點總覽 -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <div class="kpi-label">今日攔截可疑連線</div>
+          <div id="kpi-blocked" class="kpi-value">0</div>
+          <div class="kpi-hint">防火牆阻擋與安全攔截</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">今日登入失敗</div>
+          <div id="kpi-login-fail" class="kpi-value">0</div>
+          <div class="kpi-hint">帳號密碼錯誤或異常驗證</div>
+        </article>
+        <article class="kpi-card kpi-card-danger">
+          <div class="kpi-label">今日高危險事件</div>
+          <div id="kpi-danger" class="kpi-value">0</div>
+          <div class="kpi-hint">需立即檢視與處置</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">設備存活狀態</div>
+          <div id="kpi-devices" class="kpi-value">0 / 0</div>
+          <div id="kpi-devices-hint" class="kpi-hint">在線設備 / 總設備數</div>
+        </article>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar">
+          <div class="preset-group" role="group" aria-label="快捷篩選">
+            <button type="button" class="preset-btn active" data-preset="important">全部重點</button>
+            <button type="button" class="preset-btn" data-preset="login">登入紀錄</button>
+            <button type="button" class="preset-btn" data-preset="security">安全攔截</button>
+            <button type="button" class="preset-btn" data-preset="account">帳號異動</button>
+            <button type="button" class="preset-btn" data-preset="device">設備狀態</button>
+          </div>
+          <div class="mode-switch-wrap">
+            <label class="switch-label" for="mode-toggle">
+              <input id="mode-toggle" type="checkbox">
+              <span class="switch-text">專家模式</span>
+            </label>
+          </div>
+        </div>
+
+        <form id="search-form" class="search-bar">
+          <input id="search-keyword" type="search" class="input" placeholder="搜尋關鍵字、IP、帳號或事件內容..." autocomplete="off">
+          <select id="filter-vendor" class="select expert-only hidden" aria-label="篩選廠牌">
+            <option value="">全部廠牌</option>
+            <option value="fortinet">Fortinet</option>
+            <option value="microsoft">Microsoft</option>
+            <option value="zyxel">ZyXEL</option>
+            <option value="dlink">D-Link</option>
+            <option value="aruba">Aruba</option>
+            <option value="hpe">HPE</option>
+            <option value="tplink">TP-Link</option>
+            <option value="generic_switch">一般交換器</option>
+            <option value="unknown">未識別</option>
+          </select>
+          <select id="filter-risk" class="select expert-only hidden" aria-label="篩選風險等級">
+            <option value="">全部風險</option>
+            <option value="危險">危險</option>
+            <option value="警告">警告</option>
+            <option value="提醒">提醒</option>
+            <option value="正常">正常</option>
+          </select>
+          <label class="checkbox-inline expert-only hidden" for="filter-parse-error">
+            <input id="filter-parse-error" type="checkbox">
+            <span>僅顯示解析異常</span>
+          </label>
+          <button type="submit" class="btn btn-primary">查詢</button>
+          <button id="btn-export-csv" type="button" class="btn btn-secondary">匯出 CSV</button>
+        </form>
+
+        <!-- 專家模式：即時串流 Live Tail -->
+        <div id="live-tail-box" class="live-tail-box expert-only hidden">
+          <div class="live-tail-header">
+            <div class="live-tail-title">
+              <strong>即時串流（Live Tail）</strong>
+              <span id="live-tail-status" class="badge badge-normal">已暫停</span>
+            </div>
+            <div class="live-tail-actions">
+              <button id="btn-toggle-stream" type="button" class="btn btn-secondary btn-sm">開啟即時串流</button>
+              <button id="btn-clear-stream" type="button" class="btn btn-secondary btn-sm">清除畫面</button>
+            </div>
+          </div>
+          <div id="live-tail-feed" class="live-tail-feed" aria-live="off">
+            <div class="empty-hint">開啟即時串流後，新收到的事件將即時顯示於此（不影響資料庫寫入效能）。</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="events-table">
+            <thead>
+              <tr>
+                <th>發生時間</th>
+                <th>風險燈號</th>
+                <th>設備名稱</th>
+                <th>白話事件說明</th>
+                <th class="expert-only hidden">來源 IP</th>
+                <th class="expert-only hidden">目的 IP</th>
+                <th class="expert-only hidden">原則編號</th>
+                <th class="expert-only hidden">EventID</th>
+                <th class="expert-only hidden">動作</th>
+                <th class="expert-only hidden">使用者</th>
+                <th class="expert-only hidden">介面</th>
+                <th class="expert-only hidden">狀態</th>
+              </tr>
+            </thead>
+            <tbody id="events-tbody"></tbody>
+          </table>
+        </div>
+        <div id="events-empty" class="empty-state hidden">目前沒有符合條件的事件紀錄</div>
+
+        <div class="pagination">
+          <span id="events-summary" class="pagination-info">共 0 筆事件</span>
+          <div class="pagination-btns">
+            <button id="btn-prev-page" type="button" class="btn btn-secondary btn-sm">上一頁</button>
+            <span id="page-indicator" class="page-indicator">第 1 頁</span>
+            <button id="btn-next-page" type="button" class="btn btn-secondary btn-sm">下一頁</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 頁籤 2：設備監控 -->
+    <section id="tab-devices" class="tab-panel hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">納管設備清單</h2>
+          <p class="panel-desc">檢視各設備存活狀態、最近上報時間與每秒事件數（EPS），可自訂易讀的設備別名。</p>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>狀態</th>
+                <th>設備名稱（別名）</th>
+                <th>設備 IP</th>
+                <th>主機名稱</th>
+                <th>廠牌 / 類型</th>
+                <th>最後上報時間</th>
+                <th>累計事件</th>
+                <th>目前 EPS</th>
+                <th>離線逾時(秒)</th>
+                <th>靜音</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="devices-tbody"></tbody>
+          </table>
+        </div>
+        <div id="devices-empty" class="empty-state hidden">尚未收到任何設備的日誌</div>
+      </div>
+    </section>
+
+    <!-- 頁籤 3：告警通知 -->
+    <section id="tab-alerts" class="tab-panel hidden">
+      <div class="panel">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="panel-title">告警規則設定</h2>
+            <p class="panel-desc">設定即時告警、暴力破解頻率偵測與設備失聯提醒。</p>
+          </div>
+          <button id="btn-new-rule" type="button" class="btn btn-primary">新增規則</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>啟用</th>
+                <th>規則名稱</th>
+                <th>類型</th>
+                <th>條件摘要</th>
+                <th>門檻 / 時間窗 / 冷卻</th>
+                <th>通知通道</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="rules-tbody"></tbody>
+          </table>
+        </div>
+        <div id="rules-empty" class="empty-state hidden">目前尚未設定任何告警規則</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">測試告警發送</h2>
+          <p class="panel-desc">驗證 Email SMTP 或 Webhook 通知管道是否正常運作。</p>
+        </div>
+        <div class="test-alert-row">
+          <button id="btn-test-email" type="button" class="btn btn-secondary">發送測試 Email</button>
+          <select id="test-webhook-template" class="select" aria-label="Webhook 範本">
+            <option value="generic">Generic JSON</option>
+            <option value="teams">Microsoft Teams</option>
+            <option value="slack">Slack</option>
+            <option value="line">LINE</option>
+            <option value="discord">Discord</option>
+          </select>
+          <button id="btn-test-webhook" type="button" class="btn btn-secondary">發送測試 Webhook</button>
+          <span id="test-alert-result" class="inline-feedback"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">告警歷史紀錄</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>觸發時間</th>
+                <th>風險</th>
+                <th>規則名稱</th>
+                <th>標題</th>
+                <th>訊息內容</th>
+                <th>通道</th>
+                <th>傳送狀態</th>
+                <th>抑制次數</th>
+              </tr>
+            </thead>
+            <tbody id="alert-history-tbody"></tbody>
+          </table>
+        </div>
+        <div id="alert-history-empty" class="empty-state hidden">目前尚無告警觸發紀錄</div>
+      </div>
+    </section>
+
+    <!-- 頁籤 4：歸檔稽核 -->
+    <section id="tab-archives" class="tab-panel hidden">
+      <div class="panel">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="panel-title">冷儲存歸檔與完整性稽核</h2>
+            <p class="panel-desc">超過保留天數的事件會自動壓縮封存並計算 SHA-256 雜湊，可隨時一鍵驗章與下載備查。</p>
+          </div>
+          <button id="btn-run-archive" type="button" class="btn btn-primary">立即執行歸檔</button>
+        </div>
+        <div id="archive-feedback" class="inline-feedback block-feedback"></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>歸檔日期</th>
+                <th>設備 IP</th>
+                <th>事件筆數</th>
+                <th>檔案大小</th>
+                <th>SHA-256 雜湊</th>
+                <th>驗證狀態</th>
+                <th>最後驗證時間</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="archives-tbody"></tbody>
+          </table>
+        </div>
+        <div id="archives-empty" class="empty-state hidden">目前尚無歸檔檔案紀錄</div>
+      </div>
+    </section>
+
+    <!-- 頁籤 5：系統設定 -->
+    <section id="tab-settings" class="tab-panel hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">資料保留與通知預設值</h2>
+          <p class="panel-desc">熱資料保留天數限定於 7 至 30 天，敏感密碼與金鑰僅由環境變數管理，絕不於介面顯示。</p>
+        </div>
+        <form id="settings-form" class="form-grid">
+          <div class="form-field">
+            <label for="setting-retention">熱資料保留天數（7–30 天）</label>
+            <input id="setting-retention" type="number" class="input" min="7" max="30" required>
+          </div>
+          <div class="form-field">
+            <label for="setting-max-archive">歸檔容量上限（MB）</label>
+            <input id="setting-max-archive" type="number" class="input" min="1" required>
+          </div>
+          <div class="form-field">
+            <label for="setting-webhook-tpl">預設 Webhook 範本</label>
+            <select id="setting-webhook-tpl" class="select">
+              <option value="generic">Generic JSON</option>
+              <option value="teams">Microsoft Teams</option>
+              <option value="slack">Slack</option>
+              <option value="line">LINE</option>
+              <option value="discord">Discord</option>
+            </select>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">儲存設定</button>
+            <span id="settings-feedback" class="inline-feedback"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">系統安全與外部服務狀態（唯讀）</h2>
+        </div>
+        <div class="status-grid">
+          <div class="status-item">
+            <span class="status-item-label">管理員密碼驗證</span>
+            <span id="status-auth" class="badge badge-normal">未啟用</span>
+          </div>
+          <div class="status-item">
+            <span class="status-item-label">SMTP 郵件通知</span>
+            <span id="status-smtp" class="badge badge-normal">未設定</span>
+          </div>
+          <div class="status-item">
+            <span class="status-item-label">Webhook 通知</span>
+            <span id="status-webhook" class="badge badge-normal">未設定</span>
+          </div>
+          <div class="status-item">
+            <span class="status-item-label">網頁監聽位址</span>
+            <code id="status-listen-addr">-</code>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 事件明細視窗 -->
+  <div id="event-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
+    <div class="modal-backdrop" data-close-modal="event-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="event-modal-title" class="modal-title">事件詳細資訊</h3>
+        <button type="button" class="modal-close" data-close-modal="event-modal" aria-label="關閉">×</button>
+      </div>
+      <div class="modal-body" id="event-modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="event-modal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設備編輯視窗 -->
+  <div id="device-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="device-modal-title">
+    <div class="modal-backdrop" data-close-modal="device-modal"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="device-modal-title" class="modal-title">編輯設備資訊</h3>
+        <button type="button" class="modal-close" data-close-modal="device-modal" aria-label="關閉">×</button>
+      </div>
+      <form id="device-form" class="modal-body form-stack">
+        <input type="hidden" id="dev-edit-ip">
+        <div class="form-field">
+          <label>設備 IP</label>
+          <div id="dev-edit-ip-text" class="readonly-val"></div>
+        </div>
+        <div class="form-field">
+          <label for="dev-edit-name">自訂設備別名（顯示於清單）</label>
+          <input id="dev-edit-name" type="text" class="input" maxlength="80" placeholder="例如：總公司防火牆、3F 核心交換器">
+        </div>
+        <div class="form-field">
+          <label for="dev-edit-timeout">離線判定逾時秒數（30–86400）</label>
+          <input id="dev-edit-timeout" type="number" class="input" min="30" max="86400" required>
+        </div>
+        <label class="checkbox-inline" for="dev-edit-muted">
+          <input id="dev-edit-muted" type="checkbox">
+          <span>靜音此設備的失聯告警</span>
+        </label>
+        <div id="device-form-error" class="form-error hidden"></div>
+        <div class="modal-footer modal-footer-inline">
+          <button type="button" class="btn btn-secondary" data-close-modal="device-modal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存設備設定</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 告警規則新增／編輯視窗 -->
+  <div id="rule-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title">
+    <div class="modal-backdrop" data-close-modal="rule-modal"></div>
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="rule-modal-title" class="modal-title">告警規則</h3>
+        <button type="button" class="modal-close" data-close-modal="rule-modal" aria-label="關閉">×</button>
+      </div>
+      <form id="rule-form" class="modal-body form-stack">
+        <input type="hidden" id="rule-id">
+        <div class="form-grid">
+          <div class="form-field form-field-full">
+            <label for="rule-name">規則名稱</label>
+            <input id="rule-name" type="text" class="input" required placeholder="例如：高危險安全事件即時告警">
+          </div>
+          <div class="form-field">
+            <label for="rule-type">規則類型</label>
+            <select id="rule-type" class="select">
+              <option value="risk_level">風險等級觸發（risk_level）</option>
+              <option value="frequency">頻率門檻觸發（frequency）</option>
+              <option value="event_id">特定 EventID 觸發（event_id）</option>
+              <option value="heartbeat_offline">設備失聯提醒（heartbeat_offline）</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="rule-risk">比對風險等級</label>
+            <select id="rule-risk" class="select">
+              <option value="">不限</option>
+              <option value="危險">危險</option>
+              <option value="警告">警告</option>
+              <option value="提醒">提醒</option>
+              <option value="正常">正常</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="rule-category">比對事件分類</label>
+            <select id="rule-category" class="select">
+              <option value="">不限</option>
+              <option value="登入紀錄">登入紀錄</option>
+              <option value="安全攔截">安全攔截</option>
+              <option value="帳號異動">帳號異動</option>
+              <option value="設備狀態">設備狀態</option>
+              <option value="網路連線">網路連線</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="rule-vendor">比對廠牌（選填）</label>
+            <input id="rule-vendor" type="text" class="input" placeholder="如 fortinet / microsoft">
+          </div>
+          <div class="form-field">
+            <label for="rule-event-id">比對 EventID（選填）</label>
+            <input id="rule-event-id" type="text" class="input" placeholder="如 4625">
+          </div>
+          <div class="form-field">
+            <label for="rule-action">比對動作（選填）</label>
+            <input id="rule-action" type="text" class="input" placeholder="如 deny / block">
+          </div>
+          <div class="form-field">
+            <label for="rule-group-by">分組欄位（選填）</label>
+            <input id="rule-group-by" type="text" class="input" placeholder="如 src_ip / source_ip">
+          </div>
+          <div class="form-field">
+            <label for="rule-threshold">觸發門檻（次數）</label>
+            <input id="rule-threshold" type="number" class="input" min="1" value="1" required>
+          </div>
+          <div class="form-field">
+            <label for="rule-window">時間窗（秒）</label>
+            <input id="rule-window" type="number" class="input" min="1" value="60" required>
+          </div>
+          <div class="form-field">
+            <label for="rule-cooldown">冷卻抑制（秒）</label>
+            <input id="rule-cooldown" type="number" class="input" min="0" value="300" required>
+          </div>
+          <div class="form-field">
+            <label for="rule-webhook-tpl">Webhook 範本（選填）</label>
+            <select id="rule-webhook-tpl" class="select">
+              <option value="">使用系統預設</option>
+              <option value="generic">Generic JSON</option>
+              <option value="teams">Microsoft Teams</option>
+              <option value="slack">Slack</option>
+              <option value="line">LINE</option>
+              <option value="discord">Discord</option>
+            </select>
+          </div>
+        </div>
+        <div class="checkbox-row">
+          <label class="checkbox-inline" for="rule-enabled">
+            <input id="rule-enabled" type="checkbox" checked>
+            <span>啟用此規則</span>
+          </label>
+          <label class="checkbox-inline" for="rule-notify-email">
+            <input id="rule-notify-email" type="checkbox">
+            <span>發送 Email 通知</span>
+          </label>
+          <label class="checkbox-inline" for="rule-notify-webhook">
+            <input id="rule-notify-webhook" type="checkbox">
+            <span>發送 Webhook 通知</span>
+          </label>
+        </div>
+        <div id="rule-form-error" class="form-error hidden"></div>
+        <div class="modal-footer modal-footer-inline">
+          <button type="button" class="btn btn-secondary" data-close-modal="rule-modal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存規則</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 登入遮罩 -->
+  <div id="login-overlay" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 id="login-title" class="modal-title">管理員登入</h3>
+      </div>
+      <form id="login-form" class="modal-body form-stack">
+        <p class="panel-desc">此 SyslogGuard 主機已啟用密碼保護，請輸入管理員密碼以繼續。</p>
+        <div class="form-field">
+          <label for="login-password">管理員密碼</label>
+          <input id="login-password" type="password" class="input" required autocomplete="current-password">
+        </div>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">登入系統</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
