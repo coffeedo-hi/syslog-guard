@@ -15,7 +15,9 @@
   </p>
 
   <p>
-    <a href="https://github.com/coffeedo-hi/syslog-guard/releases/latest"><strong>⬇️ 前往 Releases 下載最新 Windows 執行檔 (v1.0.0)</strong></a>
+    <a href="https://github.com/coffeedo-hi/syslog-guard/releases/latest"><strong>⬇️ 下載最新 Windows 執行檔 (v1.0.0)</strong></a>
+    &nbsp;|&nbsp;
+    <a href="docs/USER_GUIDE.md"><strong>📖 完整繁體中文圖文使用手冊</strong></a>
   </p>
 </div>
 
@@ -28,7 +30,7 @@
 - **三大企業設備深度解析＋白話翻譯**：
   - **FortiGate 防火牆**：線性 O(n) KV 狀態機解析（防 ReDoS），支援流量、NAT、政策、SSL/IPSec VPN、IPS/AV/WebFilter 事件。
   - **Windows Server**：優先支援 **NXLog CE JSON**，並相容 CEF / Snare / 純文字；內建 `4624`、`4625`（含 SubStatus 錯誤碼如密碼錯誤、帳號鎖定）、`4634`、`4648`、`4672`、`4720`、`4726`、`4732`、`4740`、`4688`、`4698`、`7045` 等高風險事件白話翻譯。
-  - **台灣常見商用 Switch / Hub**：支援 **ZyXEL**、**D-Link**、**Aruba / HPE**、**TP-Link Omada** 與通用交換器，自動辨識 Port 斷線/恢復、網路迴路（Loop/STP）、PoE 異常、登入失敗與設定異動。
+  - **台灣常見商用 Switch / Hub**：支援 **ZyXEL**、**D-Link**、**Aruba / HPE**、**TP-Link Omada** 與通用交換器，自動辨識 Port 斷線/恢復、網路迴路（Loop/STP）、PoE 異常、廣播風暴、登入失敗與設定異動。
 - **高併發接收與穩定性防護**：同時監聽 UDP / TCP 514（並預留 TLS 6514 / RFC 5425 介面），單封包限制 64KB、有界佇列背壓保護（記錄 `dropped_events_count`）、批次交易寫入與 15 秒 Graceful Shutdown 資料排空。
 - **告警降噪與設備心跳監控**：支援風險等級、Event ID、滑動時間窗頻率閾值（如暴力破解偵測）與冷卻合併（Throttling）；追蹤各設備 `Last Seen`、滾動 `EPS` 與失聯提醒，支援 SMTP Email 與 **Generic JSON / Microsoft Teams / Slack / Discord / LINE** Webhook 範本。
 - **ILM 分層儲存與 SHA-256 稽核**：超過保留天數（預設 14 天，可調 7–30 天）之熱資料自動按「日期／設備 IP」壓縮為 `.ndjson.gz`、計算 **SHA-256** 稽核雜湊，提供 Web UI 一鍵完整性驗算、安全下載與磁碟配額自動清理。
@@ -36,27 +38,49 @@
 
 ---
 
-## 程式介面預覽
+## 程式介面與使用教學預覽
+
+> 完整操作步驟、欄位判讀與設備端設定請見 **[完整繁體中文圖文使用手冊（docs/USER_GUIDE.md）](docs/USER_GUIDE.md)**。
 
 ### 1. 重點總覽（簡易模式 — 非 IT 使用者友善）
 以紅／黃／綠狀態燈號、KPI 數字卡與情境式一鍵篩選（`全部重點`、`登入紀錄`、`安全攔截`、`帳號異動`、`設備狀態`）呈現白話事件說明，隱藏繁雜技術雜訊。
 
 ![SyslogGuard 重點總覽（簡易模式）](docs/images/01-dashboard-simple.png)
 
-### 2. 專家模式與事件詳情檢視
-切換「專家模式」即可顯示技術欄位與即時串流（Live Tail）；點擊任一事件列會開啟詳情視窗，檢視 `src_ip`、`dst_ip`、`policy_id`、`event_id`、`extra_fields`（格式化 JSON）與完整 `raw_message`。
+### 2. 專家模式與即時串流（Live Tail）
+勾選「專家模式」即可展開來源/目的 IP、政策編號、EventID、動作等技術欄位，並開啟 SSE **即時串流（Live Tail）**即時監看新進事件（圖中展示 ZyXEL 廣播風暴、Windows 4740 帳號鎖定、FortiGate SSH 阻擋即時進入）。
 
-![SyslogGuard 專家模式與事件詳情檢視](docs/images/02-expert-detail.png)
+![SyslogGuard 專家模式與即時串流](docs/images/05-expert-livetail.png)
 
-### 3. 設備存活監控（Heartbeat & EPS）
-即時追蹤每台設備的最後上報時間、累計事件數與每秒事件數（EPS），並可自訂易讀的中文設備別名、離線逾時秒數與靜音設定。
+### 3. 事件詳情與原始日誌檢視
+點擊任一事件列會開啟詳情視窗，檢視白話摘要、結構化技術欄位、`extra_fields`（格式化 JSON）與完整 `raw_message`。
+
+![SyslogGuard 事件詳情檢視](docs/images/02-expert-detail.png)
+
+### 4. 設備存活監控（Heartbeat & EPS）
+即時追蹤每台設備的最後上報時間、累計事件數與每秒事件數（EPS），並支援自訂離線逾時秒數與靜音狀態。
 
 ![SyslogGuard 設備存活監控](docs/images/03-devices.png)
 
-### 4. 告警降噪規則與多渠道通知
-內建高危險即時告警、暴力破解偵測與設備失聯提醒 3 條預設規則，支援 Web UI 直接新增／編輯／刪除規則與發送 Email / Webhook 測試通知，並完整記錄抑制合併次數。
+### 5. 編輯設備中文別名與告警靜音
+點擊「編輯」即可將 IP 命名為易讀的中文設備名稱（同步顯示於總覽清單），並調整失聯判定秒數或於維護時暫時靜音。
+
+![SyslogGuard 編輯設備資訊](docs/images/06-device-edit.png)
+
+### 6. 告警降噪規則與多渠道通知
+內建高危險即時告警、暴力破解偵測與設備失聯提醒 3 條預設規則，支援 Web UI 直接新增／編輯／刪除規則、發送 Email / Webhook 測試通知，並完整記錄抑制合併次數。
 
 ![SyslogGuard 告警降噪規則與多渠道通知](docs/images/04-alerts.png)
+
+### 7. ILM 冷儲存歸檔與 SHA-256 完整性稽核
+超過保留天數的事件自動壓縮為 `.ndjson.gz` 並計算 SHA-256 雜湊，提供「立即執行歸檔」、一鍵「驗證 SHA-256」（`完整無誤` / `雜湊不符` / `檔案遺失`）與安全下載。
+
+![SyslogGuard 歸檔稽核](docs/images/07-archives.png)
+
+### 8. 系統設定與唯讀安全狀態
+調整熱資料保留天數（7–30 天）、歸檔容量上限（MB）與預設 Webhook 範本，並即時檢視驗證、SMTP、Webhook 與監聽位址狀態（不顯示任何明文密碼或金鑰）。
+
+![SyslogGuard 系統設定](docs/images/08-settings.png)
 
 ---
 
@@ -107,7 +131,7 @@ flowchart LR
 從 [Releases 頁面](https://github.com/coffeedo-hi/syslog-guard/releases/latest) 下載以下檔案到同一個資料夾（例如 `C:\SyslogGuard\`）：
 - `syslog-guard.exe`（Windows 10 / Server x64 單一執行檔）
 - `config.example.yaml`（重新命名為 `config.yaml`）
-- `.env.example`（重新命名為 `.env`）
+- `default.env.example`（GitHub Release 會移除開頭的 `.`，下載後請重新命名為 `.env`）
 - `nxlog.conf`（部署至 Windows Server 轉送端使用）
 
 若從原始碼目錄操作，可先複製範例設定檔（若省略，程式也會以內建安全預設值啟動）：
@@ -148,13 +172,10 @@ Copy-Item deploy\.env.example .env
    ```powershell
    .\syslog-guard.exe hash-password
    ```
-   （也可使用管道或 `-password` 參數，但建議優先使用互動輸入以避免密碼留在指令紀錄中。）
-
 2. 將輸出字串填入 `.env` 的 `SYSLOG_ADMIN_PASSWORD_HASH`：
    ```env
    SYSLOG_ADMIN_PASSWORD_HASH=$2a$10$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    ```
-
 3. 建議同時在 `.env` 設定固定的 `SYSLOG_SESSION_SECRET`（否則每次重啟會自動產生新金鑰，已登入的瀏覽器需重新登入）。  
    所有敏感資訊（SMTP 密碼、Webhook URL / Token、管理員密碼雜湊）**僅**從 `.env` 或系統環境變數讀取，不會寫入 `config.yaml` 或資料庫。
 
@@ -204,8 +225,6 @@ New-NetFirewallRule -DisplayName "SyslogGuard Web 8080" -Direction Inbound -Prot
 
 ### FortiGate 防火牆
 
-透過 CLI 設定將日誌送往 SyslogGuard：
-
 ```text
 config log syslogd setting
     set status enable
@@ -223,25 +242,14 @@ end
 1. 在 Windows Server 安裝 [NXLog Community Edition](https://nxlog.co/)。
 2. 將本專案提供的 [`deploy/nxlog/nxlog.conf`](deploy/nxlog/nxlog.conf) 複製到 `C:\Program Files\nxlog\conf\nxlog.conf`。
 3. 編輯設定檔中的 `Host` 為 SyslogGuard 主機 IP（`192.168.1.50`），並依需求選擇 `om_tcp` 或 `om_udp`（連接埠 `514`）。
-4. 重新啟動 Windows 服務 `nxlog`。  
-   該設定檔會將 **Security / System / Application** 事件記錄轉為 JSON 格式送出，SyslogGuard 可直接解析事件代碼並翻譯成繁體中文白話說明。
+4. 重新啟動 Windows 服務 `nxlog`。
 
 ### 網路交換器（ZyXEL / D-Link / Aruba / HPE / TP-Link Omada）
-
-多數企業級交換器皆支援標準 RFC 3164 / RFC 5424 Syslog：
 
 - **ZyXEL**：CLI 執行 `logging host 192.168.1.50`，或在 Web UI 的 `Management > Log Settings > Syslog` 啟用並填入 `192.168.1.50`（UDP 514）。
 - **D-Link**：Web UI 前往 `Management > System Log Settings`，新增 Syslog Server `192.168.1.50`、Port `514`，嚴重層級建議至少選 `Informational`。
 - **Aruba / HPE（ArubaOS-Switch / Comware / ProCurve）**：CLI 執行 `logging 192.168.1.50`（或 `info-center loghost 192.168.1.50`）。
 - **TP-Link Omada**：於 Omada Controller 前往 `Settings > Site > Remote Logging`，開啟 Syslog 並輸入 `192.168.1.50`、Port `514`。
-
----
-
-## 資料保存與 ILM 冷資料歸檔
-
-- **熱資料**：儲存於本機 SQLite（WAL 模式，預設 `./data/syslog-guard.db`），保留天數預設 **14 天**（可於 Web UI「系統設定」調整為 7～30 天）。
-- **冷資料**：超過保留天數之事件會自動依「日期 / 設備 IP」壓縮為 `<archive_dir>/<YYYY-MM-DD>/<ip>.ndjson.gz` 並計算 **SHA-256 雜湊** 記錄於資料庫。
-- **稽核驗算與配額**：於 Web UI「歸檔稽核」分頁可一鍵執行立即歸檔、驗算 SHA-256 完整性（偵測竄改或遺失）、安全下載 `.gz` 檔，當總容量超過 `max_archive_mb` 時會自動清除最舊歸檔。
 
 ---
 
